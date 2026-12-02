@@ -1,0 +1,71 @@
+#include <iostream>
+#include <string>
+#include <locale>
+
+struct Gostin{
+	std::string name;
+	std::string adres;
+	int number;
+	std::string sostoyan;
+	int people;
+	int bed;
+	int price;
+};
+
+template<typename example>
+void vvod(example& x, std::string s) {
+	std::cout << s;
+	std::cin >> x;
+}
+
+template<typename example>
+void vivod(example& x, std::string s) {
+	std::cout << s << x << std::endl;
+}
+
+void createMass(int& size, int& oldArr, int& newArr){
+	Gostin* mass = new Gostin[size];
+}
+
+void perezapMass(int& size, int& oldArr, int& newArr) {
+	Gostin.oldArr = 
+}
+
+void deleteMass() {
+	delete[] mass;
+	mass = nullptr
+}
+
+void menu() {
+	Gostin* mass = nullptr;
+	int size = 0;
+	int Menu;
+	do {
+		std::cout << "1. Ввести данные о гостинице." << std::endl;
+		std::cout << "2. Вывести данные о гостинице." << std::endl;
+		std::cout << "0. Завершение программы." << std::endl;
+		vvod(Menu, "Выберите пункт");
+		switch (Menu) {
+		case 1: {
+			vvod(name, "Введите имя гостиницы...");
+			vvod(adres, "Введите имя гостиницы...");
+			vvod(number, "Введите имя гостиницы...");
+			vvod(sostoyan, "Введите имя гостиницы...");
+			vvod(people, "Введите имя гостиницы...");
+			vvod(bed, "Введите имя гостиницы...");
+			vvod(price, "Введите имя гостиницы...");
+			break;
+		}
+		default: {
+			std::cout << "Неправильный выбор..." << std::endl;
+			break;
+		}
+		}
+	} while (Menu != 0);
+}
+
+int main() {
+	setlocale(LC_ALL, "RU");
+
+	return 0;
+}
