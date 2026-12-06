@@ -1,0 +1,438 @@
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <locale>
+#include <stdexcept>
+#include <limits>
+
+struct Gostin {
+    std::string name;
+    std::string adres;
+    int number;
+    std::string sostoyan;
+    int people;
+    int bed;
+    int price;
+};
+
+struct Node {
+    Gostin data;
+    Node* next;
+    Node* prev;
+};
+
+// Шаблонный ввод с проверкой потока
+template<typename T>
+void vvod(T& x, const std::string& s) {
+    while (true) {
+        std::cout << s;
+        if (std::cin >> x) break;
+        std::cout << "Ошибка ввода! Повторите попытку." << std::endl;
+        std::cin.clear();
+        std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+    }
+}
+
+void vvod(std::string& x, const std::string& s) {
+    std::cout << s;
+    std::getline(std::cin >> std::ws, x);
+}
+
+template<typename T>
+void vivod(const T& x, const std::string& s) {
+    std::cout << s << x << std::endl;
+}
+
+void inputOne(Gostin& g) {
+    vvod(g.name, "Введите название гостиницы: ");
+    vvod(g.adres, "Введите адрес: ");
+    vvod(g.number, "Введите номер комнаты (уникальный ключ): ");
+    vvod(g.sostoyan, "Введите комфортность (люкс, полулюкс, стандарт, эконом): ");
+    vvod(g.people, "Введите количество человек: ");
+    vvod(g.bed, "Введите количество кроватей: ");
+    vvod(g.price, "Введите стоимость: ");
+}
+
+void printFull(const Gostin& g) {
+    std::cout << "\n--- Полная информация об объекте ---" << std::endl;
+    vivod(g.name, "Название гостиницы: ");
+    vivod(g.adres, "Адрес: ");
+    vivod(g.number, "Номер: ");
+    vivod(g.sostoyan, "Комфортность: ");
+    vivod(g.people, "Количество человек: ");
+    vivod(g.bed, "Количество кроватей: ");
+    vivod(g.price, "Стоимость: ");
+}
+
+// 14. Проверка списка на пустоту
+bool isEmpty(Node* head) {
+    return head == nullptr;
+}
+
+// 14+. Генерация исключения при пустом списке
+void checkEmptyOrThrow(Node* head) {
+    if (isEmpty(head)) {
+        throw std::runtime_error("Предупреждение: список пуст! Операция невозможна.");
+    }
+}
+
+// 2. Добавление в начало двусвязного кольцевого списка
+void addToFront(Node*& head, Node*& current, const Gostin& item) {
+    Node* newNode = new Node{ item, nullptr, nullptr };
+    if (isEmpty(head)) {
+        newNode->next = newNode;
+        newNode->prev = newNode;
+        head = newNode;
+        current = newNode;
+    }
+    else {
+        Node* tail = head->prev;
+        newNode->next = head;
+        newNode->prev = tail;
+        tail->next = newNode;
+        head->prev = newNode;
+        head = newNode;
+    }
+}
+
+// 8. Вставка нового объекта после текущей позиции
+void insertAfterCurrent(Node*& head, Node*& current, const Gostin& item) {
+    if (isEmpty(head)) {
+        addToFront(head, current, item);
+        return;
+    }
+    Node* newNode = new Node{ item, current->next, current };
+    current->next->prev = newNode;
+    current->next = newNode;
+}
+
+// 3. Загрузка данных из текстового файла по одной записи через функцию добавления
+void loadFromFile(Node*& head, Node*& current, const std::string& filename) {
+    std::ifstream file(filename);
+    if (!file.is_open()) {
+        throw std::runtime_error("Ошибка: файл " + filename + " не найден!");
+    }
+
+    std::string line;
+    int count = 0;
+    while (std::getline(file, line)) {
+        if (line.empty()) continue;
+
+        size_t pos = 0;
+        auto nextField = [&]() {
+            size_t next = line.find(';', pos);
+            std::string token;
+            if (next == std::string::npos) {
+                token = line.substr(pos);
+                pos = line.length();
+            }
+            else {
+                token = line.substr(pos, next - pos);
+                pos = next + 1;
+            }
+            return token;
+            };
+
+        try {
+            Gostin g;
+            g.name = nextField();
+            g.adres = nextField();
+            g.number = std::stoi(nextField());
+            g.sostoyan = nextField();
+            g.people = std::stoi(nextField());
+            g.bed = std::stoi(nextField());
+            g.price = std::stoi(nextField());
+
+            addToFront(head, current, g);
+            count++;
+        }
+        catch (...) {
+            std::cout << "Пропущена некорректная строка в файле." << std::endl;
+        }
+    }
+    file.close();
+    std::cout << "Загружено записей в начало списка: " << count << std::endl;
+}
+
+// Вспомогательная функция вывода краткой информации на шаге обхода
+void printStepBrief(Node* node, Node* head) {
+    std::cout << "\n[Текущий узел]"
+        << " Адрес в памяти: " << node
+        << (node == head ? " (ГОЛОВА СПИСКА)" : "")
+        << " | Ключ (Номер): " << node->data.number
+        << " (" << node->data.name << ")" << std::endl;
+}
+
+// 4. Пошаговый обход по двусвязному кольцевому списку с управлением направлением
+void stepTraversal(Node* head, Node*& current) {
+    checkEmptyOrThrow(head);
+    int nav;
+    do {
+        printStepBrief(current, head);
+        std::cout << "Навигация: [1] Вперед (next) | [2] Назад (prev) | [0] Завершить обход\n";
+        vvod(nav, "Ваш выбор: ");
+        if (nav == 1) {
+            current = current->next;
+        }
+        else if (nav == 2) {
+            current = current->prev;
+        }
+        else if (nav != 0) {
+            std::cout << "Неизвестная команда." << std::endl;
+        }
+    } while (nav != 0);
+}
+
+// 5. Вывод полной информации о текущем объекте
+void showCurrent(Node* head, Node* current) {
+    checkEmptyOrThrow(head);
+    std::cout << "Адрес текущего узла: " << current << std::endl;
+    printFull(current->data);
+}
+
+// 6. Редактирование текущего объекта
+void editCurrent(Node* head, Node* current) {
+    checkEmptyOrThrow(head);
+    std::cout << "Редактирование узла по адресу " << current << ":" << std::endl;
+    inputOne(current->data);
+    std::cout << "Текущая запись успешно обновлена." << std::endl;
+}
+
+// 7. Поиск элемента по всем доступным значениям на основе обхода
+void searchAllFields(Node* head, Node*& current) {
+    checkEmptyOrThrow(head);
+    std::string query;
+    vvod(query, "Введите значение для поиска по всем полям: ");
+
+    Node* temp = head;
+    bool found = false;
+    do {
+        bool match = (temp->data.name == query) ||
+            (temp->data.adres == query) ||
+            (std::to_string(temp->data.number) == query) ||
+            (temp->data.sostoyan == query) ||
+            (std::to_string(temp->data.people) == query) ||
+            (std::to_string(temp->data.bed) == query) ||
+            (std::to_string(temp->data.price) == query);
+
+        if (match) {
+            std::cout << "\nНайдено совпадение! Адрес узла: " << temp << std::endl;
+            printFull(temp->data);
+            current = temp;
+            found = true;
+        }
+        temp = temp->next;
+    } while (temp != head);
+
+    if (!found) {
+        std::cout << "Совпадений не найдено." << std::endl;
+    }
+    else {
+        std::cout << "\nТекущий указатель установлен на последний найденный узел." << std::endl;
+    }
+}
+
+// Внутренняя версия удаления из начала без вывода (для clearList)
+void deleteFromFrontSilent(Node*& head, Node*& current) {
+    Node* toDelete = head;
+    if (head->next == head) {
+        head = nullptr;
+        current = nullptr;
+    }
+    else {
+        Node* tail = head->prev;
+        head = head->next;
+        head->prev = tail;
+        tail->next = head;
+        if (current == toDelete) {
+            current = head;
+        }
+    }
+    delete toDelete;
+}
+
+// 9.1 Удаление элемента из начала списка
+void deleteFromFront(Node*& head, Node*& current) {
+    checkEmptyOrThrow(head);
+    deleteFromFrontSilent(head, current);
+    std::cout << "Элемент из начала списка удален." << std::endl;
+}
+
+// 9.2 Удаление текущего элемента
+void deleteCurrent(Node*& head, Node*& current) {
+    checkEmptyOrThrow(head);
+    if (current == head) {
+        deleteFromFront(head, current);
+        return;
+    }
+    Node* toDelete = current;
+    toDelete->prev->next = toDelete->next;
+    toDelete->next->prev = toDelete->prev;
+    current = toDelete->next;
+    delete toDelete;
+    std::cout << "Текущий элемент удален." << std::endl;
+}
+
+// 10. Сохранение информации в файл с указанием имени файла на основе обхода
+void saveToFile(Node* head) {
+    checkEmptyOrThrow(head);
+    std::string filename;
+    vvod(filename, "Введите имя файла для сохранения (например, output.txt): ");
+
+    std::ofstream file(filename);
+    if (!file.is_open()) {
+        throw std::runtime_error("Ошибка открытия файла для записи!");
+    }
+
+    Node* temp = head;
+    int count = 0;
+    do {
+        file << temp->data.name << ";"
+            << temp->data.adres << ";"
+            << temp->data.number << ";"
+            << temp->data.sostoyan << ";"
+            << temp->data.people << ";"
+            << temp->data.bed << ";"
+            << temp->data.price << "\n";
+        temp = temp->next;
+        count++;
+    } while (temp != head);
+
+    file.close();
+    std::cout << "Успешно сохранено записей (" << count << ") в файл " << filename << std::endl;
+}
+
+// 15*. Пузырьковая сортировка по стоимости с перестановкой указателей узлов
+void bubbleSortByPrice(Node*& head, Node*& current) {
+    checkEmptyOrThrow(head);
+    if (head->next == head) {
+        std::cout << "В списке 1 элемент, сортировка не требуется." << std::endl;
+        return;
+    }
+
+    bool swapped;
+    do {
+        swapped = false;
+        Node* curr = head;
+        do {
+            Node* nxt = curr->next;
+            if (nxt == head) break; // дошли до конца витка
+
+            if (curr->data.price > nxt->data.price) {
+                // Меняем curr и nxt местами (curr идёт после nxt)
+                Node* prevNode = curr->prev;
+                Node* nextNode = nxt->next;
+
+                prevNode->next = nxt;
+                nxt->prev = prevNode;
+
+                nxt->next = curr;
+                curr->prev = nxt;
+
+                curr->next = nextNode;
+                nextNode->prev = curr;
+
+                if (head == curr) head = nxt; // обновили голову
+
+                swapped = true;
+                curr = nxt; // после обмена двигаемся от nxt, чтобы не пропустить
+            }
+            curr = curr->next;
+        } while (curr != head);
+
+    } while (swapped);
+
+    std::cout << "Список отсортирован по возрастанию стоимости (перестановкой указателей)." << std::endl;
+}
+
+void clearList(Node*& head, Node*& current) {
+    while (!isEmpty(head)) {
+        deleteFromFrontSilent(head, current);
+    }
+}
+
+void menu() {
+    Node* head = nullptr;
+    Node* current = nullptr;
+    int choice;
+    do {
+        std::cout << "\n========= ДВУСВЯЗНЫЙ КОЛЬЦЕВОЙ СПИСОК =========" << std::endl;
+        std::cout << "1. Загрузить данные из файла (в начало списка)" << std::endl;
+        std::cout << "2. Добавить запись вручную в начало списка" << std::endl;
+        std::cout << "3. Вставить запись вручную после текущей позиции" << std::endl;
+        std::cout << "4. Пошаговый обход списка (вперед / назад)" << std::endl;
+        std::cout << "5. Показать полную информацию о текущем объекте" << std::endl;
+        std::cout << "6. Редактировать текущий объект" << std::endl;
+        std::cout << "7. Поиск элемента по всем полям" << std::endl;
+        std::cout << "8. Удалить элемент из начала списка" << std::endl;
+        std::cout << "9. Удалить текущий элемент" << std::endl;
+        std::cout << "10. Сохранить список в файл" << std::endl;
+        std::cout << "11. Сортировка пузырьком по цене (обмен указателей)" << std::endl;
+        std::cout << "0. Выход" << std::endl;
+        vvod(choice, "Выберите пункт меню: ");
+        try {
+            switch (choice) {
+            case 1: {
+                std::string fname;
+                vvod(fname, "Введите имя файла для загрузки (по умолчанию hotels.txt): ");
+                loadFromFile(head, current, fname);
+                break;
+            }
+            case 2: {
+                Gostin g;
+                inputOne(g);
+                addToFront(head, current, g);
+                std::cout << "Запись добавлена в начало списка." << std::endl;
+                break;
+            }
+            case 3: {
+                Gostin g;
+                inputOne(g);
+                insertAfterCurrent(head, current, g);
+                std::cout << "Запись вставлена после текущей позиции." << std::endl;
+                break;
+            }
+            case 4:
+                stepTraversal(head, current);
+                break;
+            case 5:
+                showCurrent(head, current);
+                break;
+            case 6:
+                editCurrent(head, current);
+                break;
+            case 7:
+                searchAllFields(head, current);
+                break;
+            case 8:
+                deleteFromFront(head, current);
+                break;
+            case 9:
+                deleteCurrent(head, current);
+                break;
+            case 10:
+                saveToFile(head);
+                break;
+            case 11:
+                bubbleSortByPrice(head, current);
+                break;
+            case 0:
+                clearList(head, current);
+                std::cout << "Память очищена. Выход из программы." << std::endl;
+                break;
+            default:
+                std::cout << "Неправильный выбор..." << std::endl;
+                break;
+            }
+        }
+        catch (const std::exception& e) {
+            std::cerr << "\n[ИСКЛЮЧЕНИЕ]: " << e.what() << std::endl;
+        }
+    } while (choice != 0);
+}
+
+int main() {
+    setlocale(LC_ALL, "RU");
+    menu();
+    return 0;
+}
