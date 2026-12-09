@@ -1,71 +1,259 @@
 #include <iostream>
+#include <fstream>
 #include <string>
+#include <stdexcept>
+#include <limits>
 #include <locale>
 
-struct Gostin{
-	std::string name;
-	std::string adres;
-	int number;
-	std::string sostoyan;
-	int people;
-	int bed;
-	int price;
+struct Gostin {
+	std::string name;     
+	std::string adres;    
+	int number;           
+	std::string sostoyan; 
+	int people;           
+	int bed;              
+	int price;            
 };
 
-template<typename example>
-void vvod(example& x, std::string s) {
+// Узел односвязного списка для стека
+struct Node {
+	Gostin data;
+	Node* next;
+};
+
+// Структура самого стека 
+struct Stack {
+	Node* topNode = nullptr;
+};
+
+// Вспомогательная шаблонная функция безопасного ввода чисел
+template<typename T>
+void vvod(T& x, const std::string& s) {
+	while (true) {
+		std::cout << s;
+		if (std::cin >> x) {
+			std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+			break;
+		}
+		else {
+			std::cout << "Ошибка ввода! Ожидается число. Повторите.\n";
+			std::cin.clear();
+			std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+		}
+	}
+}
+
+// Перегрузка для ввода строк с пробелами (название, адрес и т.д.)
+void vvodString(std::string& x, const std::string& s) {
 	std::cout << s;
-	std::cin >> x;
+	std::getline(std::cin, x);
 }
 
-template<typename example>
-void vivod(example& x, std::string s) {
-	std::cout << s << x << std::endl;
+// Вспомогательная функция вывода одной записи
+void printGostin(const Gostin& g) {
+	std::cout << "----------------------------------------\n";
+	std::cout << "Название:   " << g.name << "\n";
+	std::cout << "Адрес:      " << g.adres << "\n";
+	std::cout << "Номер:      " << g.number << "\n";
+	std::cout << "Состояние:  " << g.sostoyan << "\n";
+	std::cout << "Человек:    " << g.people << "\n";
+	std::cout << "Кроватей:   " << g.bed << "\n";
+	std::cout << "Цена:       " << g.price << "\n";
+	std::cout << "----------------------------------------\n";
 }
 
-void createMass(int& size, int& oldArr, int& newArr){
-	Gostin* mass = new Gostin[size];
+// Ручной ввод экземпляра структуры (Пункт 8)
+Gostin inputGostin() {
+	Gostin g;
+	vvodString(g.name, "Введите название гостиницы: ");
+	vvodString(g.adres, "Введите адрес гостиницы: ");
+	vvod(g.number, "Введите номер комнаты: ");
+	vvodString(g.sostoyan, "Введите состояние номера: ");
+	vvod(g.people, "Введите вместимость (чел.): ");
+	vvod(g.bed, "Введите количество кроватей: ");
+	vvod(g.price, "Введите цену: ");
+	return g;
 }
 
-void perezapMass(int& size, int& oldArr, int& newArr) {
-	Gostin.oldArr = 
+// 7. Проверка стека на пустоту
+bool isEmpty(const Stack& s) {
+	return s.topNode == nullptr;
 }
 
-void deleteMass() {
-	delete[] mass;
-	mass = nullptr
+// 2. Добавление элемента в вершину стека (push)
+void push(Stack& s, const Gostin& value) {
+	Node* newNode = new Node;
+	newNode->data = value;
+	newNode->next = s.topNode;
+	s.topNode = newNode;
 }
 
+// 4 и 7+. Неразрушающее чтение из вершины стека (top) с генерацией исключения
+Gostin top(const Stack& s) {
+	if (isEmpty(s)) {
+		throw std::runtime_error("Предупреждение: Стек пуст! Невозможно прочитать вершину.");
+	}
+	return s.topNode->data;
+}
+
+// 4 и 7+. Разрушающее чтение из вершины стека (pop) с генерацией исключения
+Gostin pop(Stack& s) {
+	if (isEmpty(s)) {
+		throw std::runtime_error("Предупреждение: Стек пуст! Невозможно извлечь элемент.");
+	}
+	Node* temp = s.topNode;
+	Gostin poppedData = temp->data;
+	s.topNode = s.topNode->next;
+	delete temp;
+	return poppedData;
+}
+
+// 3. Загрузка данных из файла по одной записи с помощью push()
+void loadFromFile(Stack& s, const std::string& filename) {
+	std::ifstream file(filename);
+	if (!file.is_open()) {
+		std::cout << "Ошибка: Не удалось открыть файл \"" << filename << "\" для чтения!\n";
+		return;
+	}
+
+	int count = 0;
+	while (true) {
+		Gostin g;
+		// Считываем строковые поля построчно (на случай, если в названии или адресе есть пробелы)
+		if (!std::getline(file, g.name)) break;
+		if (g.name.empty()) continue; // Пропуск случайных пустых строк
+
+		std::getline(file, g.adres);
+		if (!(file >> g.number)) break;
+		file.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+
+		std::getline(file, g.sostoyan);
+		if (!(file >> g.people >> g.bed >> g.price)) break;
+		file.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+
+		push(s, g); // Добавляем считанную запись в стек
+		count++;
+	}
+
+	file.close();
+	std::cout << "Успешно загружено записей: " << count << "\n";
+}
+
+// 5. Сохранение данных в файл на основе разрушающего чтения pop()
+void saveToFile(Stack& s, const std::string& filename) {
+	if (isEmpty(s)) {
+		std::cout << "Стек пуст. Нечего сохранять в файл.\n";
+		return;
+	}
+
+	std::ofstream file(filename);
+	if (!file.is_open()) {
+		std::cout << "Ошибка: Не удалось создать или открыть файл \"" << filename << "\"!\n";
+		return;
+	}
+
+	int count = 0;
+	while (!isEmpty(s)) {
+		Gostin g = pop(s); // Разрушающее чтение из вершины стека
+		file << g.name << "\n"
+			<< g.adres << "\n"
+			<< g.number << "\n"
+			<< g.sostoyan << "\n"
+			<< g.people << " " << g.bed << " " << g.price << "\n";
+		count++;
+	}
+
+	file.close();
+	std::cout << "Сохранено записей: " << count << ". Стек теперь пуст.\n";
+}
+
+// Очистка памяти перед выходом из программы
+void clearStack(Stack& s) {
+	while (!isEmpty(s)) {
+		pop(s);
+	}
+}
+
+// 6. Цикличное меню
 void menu() {
-	Gostin* mass = nullptr;
-	int size = 0;
-	int Menu;
+	Stack hotelStack;
+	int choice;
+
 	do {
-		std::cout << "1. Ввести данные о гостинице." << std::endl;
-		std::cout << "2. Вывести данные о гостинице." << std::endl;
-		std::cout << "0. Завершение программы." << std::endl;
-		vvod(Menu, "Выберите пункт");
-		switch (Menu) {
-		case 1: {
-			vvod(name, "Введите имя гостиницы...");
-			vvod(adres, "Введите имя гостиницы...");
-			vvod(number, "Введите имя гостиницы...");
-			vvod(sostoyan, "Введите имя гостиницы...");
-			vvod(people, "Введите имя гостиницы...");
-			vvod(bed, "Введите имя гостиницы...");
-			vvod(price, "Введите имя гостиницы...");
-			break;
+		std::cout << "\n========= МЕНЮ (СТЕК ГОСТИНИЦ) =========\n";
+		std::cout << "1. Добавить запись в стек (push)\n";
+		std::cout << "2. Просмотреть вершину стека (top)\n";
+		std::cout << "3. Извлечь запись из стека (pop)\n";
+		std::cout << "4. Проверить, пуст ли стек\n";
+		std::cout << "5. Загрузить данные из текстового файла\n";
+		std::cout << "6. Сохранить данные в файл (с очисткой стека)\n";
+		std::cout << "0. Выход\n";
+		std::cout << "========================================\n";
+
+		vvod(choice, "Выберите пункт меню: ");
+
+		try {
+			switch (choice) {
+			case 1: {
+				Gostin g = inputGostin();
+				push(hotelStack, g);
+				std::cout << "Запись успешно добавлена в вершину стека.\n";
+				break;
+			}
+			case 2: {
+				Gostin g = top(hotelStack);
+				std::cout << "Элемент на вершине стека:\n";
+				printGostin(g);
+				break;
+			}
+			case 3: {
+				Gostin g = pop(hotelStack);
+				std::cout << "Извлеченный элемент из вершины стека:\n";
+				printGostin(g);
+				break;
+			}
+			case 4: {
+				if (isEmpty(hotelStack)) {
+					std::cout << "Стек ПУСТ.\n";
+				}
+				else {
+					std::cout << "Стек НЕ ПУСТ.\n";
+				}
+				break;
+			}
+			case 5: {
+				std::string filename;
+				vvodString(filename, "Введите имя файла для загрузки (например, input.txt): ");
+				loadFromFile(hotelStack, filename);
+				break;
+			}
+			case 6: {
+				std::string filename;
+				vvodString(filename, "Введите имя файла для сохранения (например, output.txt): ");
+				saveToFile(hotelStack, filename);
+				break;
+			}
+			case 0: {
+				clearStack(hotelStack);
+				std::cout << "Память очищена. Завершение программы...\n";
+				break;
+			}
+			default: {
+				std::cout << "Неправильный выбор! Введите число от 0 до 6.\n";
+				break;
+			}
+			}
 		}
-		default: {
-			std::cout << "Неправильный выбор..." << std::endl;
-			break;
+		// Перехват исключения из функций top() и pop() (Пункт 7+)
+		catch (const std::runtime_error& e) {
+			std::cerr << "\n[ИСКЛЮЧЕНИЕ] " << e.what() << "\n";
 		}
-		}
-	} while (Menu != 0);
+
+	} while (choice != 0);
 }
 
 int main() {
-	setlocale(LC_ALL, "RU");
-
+	setlocale(LC_ALL, "Russian");
+	menu();
 	return 0;
 }
