@@ -1,0 +1,445 @@
+#include <iostream>
+#include <fstream>
+#include <string>
+#include <sstream>
+#include <stack>
+#include <stdexcept>
+#include <ctime>
+#include <locale>
+
+using namespace std;
+
+// Структура данных из ЛР №3
+struct Resident {
+	string fio;
+	string country;
+	string city;
+	string street;
+	string house;
+	string flat;
+	int satisfaction = 0;
+};
+
+// Узел АВЛ-дерева на основе указателей
+struct Node {
+	Resident data;
+	Node* left;
+	Node* right;
+	int height;
+
+	Node(const Resident& r) : data(r), left(nullptr), right(nullptr), height(1) {}
+};
+
+// --- Вспомогательные функции ---
+
+// Извлекаем фамилию (первое слово из ФИО) для использования в качестве ключа
+string getSurname(const string& fio) {
+	size_t pos = fio.find(' ');
+	if (pos == string::npos) return fio;
+	return fio.substr(0, pos);
+}
+
+void printOneResident(const Resident& r) {
+	cout << r.fio << "; " << r.country << "; " << r.city << "; "
+		<< r.street << "; " << r.house << "; " << r.flat << "; "
+		<< r.satisfaction << endl;
+}
+
+Resident inputResident() {
+	Resident r;
+	cin.ignore();
+	cout << "ФИО (ключ — фамилия): "; getline(cin, r.fio);
+	cout << "Страна: "; getline(cin, r.country);
+	cout << "Населённый пункт: "; getline(cin, r.city);
+	cout << "Улица: "; getline(cin, r.street);
+	cout << "Дом: "; getline(cin, r.house);
+	cout << "Квартира: "; getline(cin, r.flat);
+	cout << "Удовлетворённость жильём (баллы): "; cin >> r.satisfaction;
+	return r;
+}
+
+// --- Функции АВЛ-дерева ---
+
+// Пункт 9: Проверка дерева на пустоту
+bool isEmpty(Node* root) {
+	return root == nullptr;
+}
+
+int getHeight(Node* p) {
+	return p ? p->height : 0;
+}
+
+int getBalance(Node* p) {
+	return p ? getHeight(p->right) - getHeight(p->left) : 0;
+}
+
+void fixHeight(Node* p) {
+	int hl = getHeight(p->left);
+	int hr = getHeight(p->right);
+	p->height = (hl > hr ? hl : hr) + 1;
+}
+
+// Малый правый поворот
+Node* rotateRight(Node* p) {
+	Node* q = p->left;
+	p->left = q->right;
+	q->right = p;
+	fixHeight(p);
+	fixHeight(q);
+	return q;
+}
+
+// Малый левый поворот
+Node* rotateLeft(Node* q) {
+	Node* p = q->right;
+	q->right = p->left;
+	p->left = q;
+	fixHeight(q);
+	fixHeight(p);
+	return p;
+}
+
+// Балансировка узла
+Node* balance(Node* p) {
+	fixHeight(p);
+	if (getBalance(p) == 2) {
+		if (getBalance(p->right) < 0)
+			p->right = rotateRight(p->right); // Большой левый поворот
+		return rotateLeft(p);
+	}
+	if (getBalance(p) == -2) {
+		if (getBalance(p->left) > 0)
+			p->left = rotateLeft(p->left); // Большой правый поворот
+		return rotateRight(p);
+	}
+	return p;
+}
+
+// Пункт 2: Добавление узла в АВЛ-дерево (ключ — фамилия)
+Node* insertNode(Node* p, const Resident& r) {
+	if (!p) return new Node(r);
+
+	string newSurname = getSurname(r.fio);
+	string curSurname = getSurname(p->data.fio);
+
+	if (newSurname < curSurname) {
+		p->left = insertNode(p->left, r);
+	}
+	else {
+		// Если фамилия больше или совпадает (однофамилец) — идём вправо
+		p->right = insertNode(p->right, r);
+	}
+	return balance(p);
+}
+
+Node* findMin(Node* p) {
+	return p->left ? findMin(p->left) : p;
+}
+
+Node* removeMin(Node* p) {
+	if (!p->left) return p->right;
+	p->left = removeMin(p->left);
+	return balance(p);
+}
+
+// Пункт 4 и 9+: Удаление узла по фамилии с генерацией исключения
+Node* removeNodeBySurname(Node* p, const string& surname) {
+	if (!p) {
+		throw runtime_error("Жилец с фамилией '" + surname + "' не найден в дереве!");
+	}
+
+	string curSurname = getSurname(p->data.fio);
+
+	if (surname < curSurname) {
+		p->left = removeNodeBySurname(p->left, surname);
+	}
+	else if (surname > curSurname) {
+		p->right = removeNodeBySurname(p->right, surname);
+	}
+	else {
+		Node* q = p->left;
+		Node* r = p->right;
+		delete p;
+		if (!r) return q;
+		Node* min = findMin(r);
+		min->right = removeMin(r);
+		min->left = q;
+		return balance(min);
+	}
+	return balance(p);
+}
+
+// Пункт 5 и 9+: Быстрый поиск по фамилии по правилам бинарного дерева поиска
+void searchBySurname(Node* root, const string& surname) {
+	Node* curr = root;
+	bool found = false;
+
+	while (curr != nullptr) {
+		string curSurname = getSurname(curr->data.fio);
+
+		if (surname == curSurname) {
+			if (!found) {
+				cout << "\n=== Найденные записи с фамилией '" << surname << "' ===" << endl;
+			}
+			printOneResident(curr->data);
+			found = true;
+			// Однофамильцы при вставке уходили вправо, продолжаем поиск вправо
+			curr = curr->right;
+		}
+		else if (surname < curSurname) {
+			curr = curr->left;
+		}
+		else {
+			curr = curr->right;
+		}
+	}
+
+	if (!found) {
+		throw runtime_error("Запись с фамилией '" + surname + "' не существует!");
+	}
+}
+
+// Пункт 6: Сортировка (симметричный обход на основе стека)
+void printSortedStack(Node* root) {
+	if (isEmpty(root)) {
+		cout << "Предупреждение: Дерево пустое!" << endl;
+		return;
+	}
+	stack<Node*> st;
+	Node* curr = root;
+	int index = 1;
+
+	cout << "\n=== Отсортированные записи по фамилии (обход через стек) ===" << endl;
+	while (curr != nullptr || !st.empty()) {
+		while (curr != nullptr) {
+			st.push(curr);
+			curr = curr->left;
+		}
+		curr = st.top();
+		st.pop();
+
+		cout << index++ << ") ";
+		printOneResident(curr->data);
+
+		curr = curr->right;
+	}
+}
+
+// Очистка всей памяти дерева
+void clearTree(Node*& root) {
+	if (!root) return;
+	clearTree(root->left);
+	clearTree(root->right);
+	delete root;
+	root = nullptr;
+}
+
+// --- Работа с файлами ---
+
+// Пункт 3: Загрузка из файла по одной записи с построением АВЛ-дерева
+void loadFromFile(Node*& root, const string& filename) {
+	ifstream f(filename);
+	if (!f.is_open()) {
+		cout << "Файл '" << filename << "' не найден. Начинаем с пустого дерева." << endl;
+		return;
+	}
+	clearTree(root);
+	string line;
+	int loaded = 0;
+	while (getline(f, line)) {
+		if (line.empty()) continue;
+		stringstream ss(line);
+		string item;
+		Resident r;
+		getline(ss, r.fio, ';');
+		getline(ss, r.country, ';');
+		getline(ss, r.city, ';');
+		getline(ss, r.street, ';');
+		getline(ss, r.house, ';');
+		getline(ss, r.flat, ';');
+		if (getline(ss, item, ';') && !item.empty()) {
+			r.satisfaction = stoi(item);
+		}
+		root = insertNode(root, r);
+		loaded++;
+	}
+	f.close();
+	cout << "Успешно загружено записей в АВЛ-дерево: " << loaded << endl;
+}
+
+// Пункт 7: Сохранение дерева в файл
+void saveToFile(Node* root, const string& filename) {
+	if (isEmpty(root)) {
+		cout << "Предупреждение: Дерево пустое, сохранять нечего." << endl;
+		return;
+	}
+	ofstream f(filename);
+	if (!f.is_open()) {
+		cout << "Ошибка открытия файла для записи!" << endl;
+		return;
+	}
+	stack<Node*> st;
+	Node* curr = root;
+	while (curr != nullptr || !st.empty()) {
+		while (curr != nullptr) {
+			st.push(curr);
+			curr = curr->left;
+		}
+		curr = st.top();
+		st.pop();
+
+		f << curr->data.fio << ';' << curr->data.country << ';'
+			<< curr->data.city << ';' << curr->data.street << ';'
+			<< curr->data.house << ';' << curr->data.flat << ';'
+			<< curr->data.satisfaction << '\n';
+
+		curr = curr->right;
+	}
+	f.close();
+	cout << "Данные успешно сохранены в файл: " << filename << endl;
+}
+
+// Генератор 1000 уникальных ФИО без единой цифры
+void generateTestFile(const string& filename, int count = 1000) {
+	ofstream f(filename);
+	if (!f.is_open()) {
+		cout << "Не удалось создать файл!" << endl;
+		return;
+	}
+	string roots[] = {
+		"Иван", "Петр", "Сидор", "Смирн", "Кузнец", "Поп", "Василь", "Сокол", "Михайл", "Новик",
+		"Федор", "Мороз", "Волк", "Алексе", "Лебед", "Семен", "Егор", "Павл", "Козл", "Степан",
+		"Никола", "Орл", "Андре", "Макар", "Никит", "Захар", "Зайц", "Соловь", "Борис", "Яков",
+		"Григорь", "Роман", "Воробь", "Серге", "Кузьм", "Фрол", "Александ", "Дмитри", "Королев", "Гусев"
+	};
+	string suffixes[] = {
+		"ов", "ев", "ин", "ский", "цкий", "енко", "ук", "юк", "ич", "ович",
+		"евич", "аков", "яков", "иков", "енок", "онок", "цев", "цов", "кин", "шин",
+		"нин", "дин", "тин", "гин", "хин", "лых", "ых", "их", "анов", "янов"
+	};
+	string names[] = { "Алексей", "Дмитрий", "Максим", "Сергей", "Андрей", "Николай", "Евгений", "Владимир", "Артём", "Илья" };
+	string patronymics[] = { "Иванович", "Петрович", "Сергеевич", "Александрович", "Дмитриевич", "Андреевич", "Николаевич", "Олегович", "Юрьевич", "Павлович" };
+	string cities[] = { "Москва", "Санкт-Петербург", "Казань", "Йошкар-Ола", "Новосибирск", "Екатеринбург" };
+	string streets[] = { "Ленина", "Советская", "Пушкина", "Гагарина", "Мира", "Первомайская" };
+
+	int created = 0;
+	for (int i = 0; i < 40 && created < count; i++) {
+		for (int j = 0; j < 30 && created < count; j++) {
+			string surname = roots[i] + suffixes[j];
+			string fio = surname + " " + names[created % 10] + " " + patronymics[(created / 10) % 10];
+			string city = cities[created % 6];
+			string street = streets[created % 6];
+			int house = (created % 150) + 1;
+			int flat = (created % 300) + 1;
+			int sat = (created % 10) + 1;
+
+			f << fio << ";Россия;" << city << ";" << street << ";" << house << ";" << flat << ";" << sat << "\n";
+			created++;
+		}
+	}
+	f.close();
+	cout << "Сгенерирован тестовый файл '" << filename << "' на " << created << " записей." << endl;
+}
+
+// --- Меню (Пункт 8) ---
+
+void menu() {
+	Node* root = nullptr;
+	string defaultFile = "residents.txt";
+	int choice;
+	do {
+		cout << "\n================ МЕНЮ (АВЛ-ДЕРЕВО) ================" << endl;
+		cout << "1. Загрузить данные из файла" << endl;
+		cout << "2. Добавить новую запись вручную" << endl;
+		cout << "3. Поиск записи по фамилии" << endl;
+		cout << "4. Удалить запись по фамилии" << endl;
+		cout << "5. Вывести отсортированные записи (стек)" << endl;
+		cout << "6. Сохранить дерево в файл (указать имя)" << endl;
+		cout << "7. Проверить дерево на пустоту" << endl;
+		cout << "8. Сгенерировать файл на 1000 записей" << endl;
+		cout << "0. Выход" << endl;
+		cout << "Ваш выбор: ";
+		cin >> choice;
+		try {
+			switch (choice) {
+			case 1: {
+				cout << "Введите имя файла (или 1 для '" << defaultFile << "'): ";
+				string fname;
+				cin >> fname;
+				if (fname == "1") fname = defaultFile;
+				loadFromFile(root, fname);
+				break;
+			}
+			case 2: {
+				Resident r = inputResident();
+				root = insertNode(root, r);
+				cout << "Запись добавлена и дерево сбалансировано." << endl;
+				break;
+			}
+			case 3: {
+				if (isEmpty(root)) {
+					cout << "Предупреждение: Дерево пустое!" << endl;
+					break;
+				}
+				cin.ignore();
+				cout << "Введите фамилию для поиска: ";
+				string surname;
+				getline(cin, surname);
+				searchBySurname(root, surname);
+				break;
+			}
+			case 4: {
+				if (isEmpty(root)) {
+					cout << "Предупреждение: Дерево пустое!" << endl;
+					break;
+				}
+				cin.ignore();
+				cout << "Введите фамилию для удаления: ";
+				string surname;
+				getline(cin, surname);
+				root = removeNodeBySurname(root, surname);
+				cout << "Запись успешно удалена, дерево перебалансировано." << endl;
+				break;
+			}
+			case 5: {
+				printSortedStack(root);
+				break;
+			}
+			case 6: {
+				cout << "Введите название файла для сохранения (например, out.txt): ";
+				string outFile;
+				cin >> outFile;
+				saveToFile(root, outFile);
+				break;
+			}
+			case 7: {
+				if (isEmpty(root))
+					cout << "Дерево ПУСТОЕ." << endl;
+				else
+					cout << "Дерево НЕ пустое (высота корня: " << root->height << ")." << endl;
+				break;
+			}
+			case 8: {
+				generateTestFile(defaultFile, 1000);
+				break;
+			}
+			case 0: {
+				clearTree(root);
+				cout << "Память очищена. Выход из программы." << endl;
+				break;
+			}
+			default:
+				cout << "Неверный пункт меню!" << endl;
+			}
+		}
+		catch (const exception& e) {
+			cout << "\n[ОШИБКА / ИСКЛЮЧЕНИЕ]: " << e.what() << endl;
+		}
+	} while (choice != 0);
+}
+int main() {
+	system("chcp 1251 > nul");
+	setlocale(LC_ALL, "Russian");
+	menu();
+	return 0;
+}
